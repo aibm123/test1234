@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Agent Hub</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f7f7f8; }
+        .sidebar { background-color: #ffffff; border-right: 1px solid #e5e7eb; }
+        .agent-card { transition: transform 0.2s, box-shadow 0.2s; border: 1px solid #e5e7eb; }
+        .agent-card:hover { transform: translateY(-4px); box-shadow: 0 8px 25px -5px rgb(0 0 0 / 0.1); }
+        .ai-loader { border-top-color: #4f46e5; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .fade-in { animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .btn-primary { background-color: #4f46e5; color: white; }
+        .btn-primary:hover { background-color: #4338ca; }
+        .main-view { display: none; }
+        .main-view.active { display: block; }
+    </style>
+</head>
+<body class="text-slate-900">
+
+    <div class="flex h-screen">
+        <!-- Sidebar -->
+        <aside class="sidebar w-64 flex-shrink-0 p-4 flex flex-col">
+            <div class="flex items-center gap-2 mb-8">
+                <div class="w-8 h-8 bg-black rounded-full"></div>
+                <span class="font-bold text-lg">AI Platform</span>
+            </div>
+            <nav id="sidebar-nav" class="space-y-2">
+                <a href="#" data-view="home" class="nav-link flex items-center gap-3 px-3 py-2 rounded-md bg-indigo-50 text-indigo-700 font-semibold">
+                    <i class="fas fa-home w-5 text-center"></i> Home
+                </a>
+                 <!-- Removed Global Agents Link -->
+            </nav>
+            <div class="mt-auto">
+                <div class="flex items-center gap-3 p-2">
+                    <div class="w-9 h-9 bg-blue-500 rounded-full flex items-center justify-center text-white font-bold">H</div>
+                    <div>
+                        <p class="font-semibold text-sm">Huy Nguyen</p>
+                        <p class="text-xs text-slate-500">Admin</p>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="flex-1 p-6 lg:p-10 overflow-y-auto">
+            
+            <!-- Home View -->
+            <div id="home-view" class="main-view active fade-in">
+                <div class="bg-gradient-to-r from-indigo-50 via-purple-50 to-pink-50 p-8 rounded-xl mb-8">
+                    <h1 class="text-4xl font-extrabold text-slate-800">Playground</h1>
+                    <p class="mt-2 text-slate-600">Thử nghiệm các trợ lý chuyên biệt, khám phá công cụ và điều chỉnh cài đặt.</p>
+                </div>
+                
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-2xl font-bold">Popular Agents</h2>
+                    <!-- Removed View All Link -->
+                </div>
+
+                <div id="popular-agents-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    <!-- Popular agents will be rendered here -->
+                </div>
+            </div>
+
+            <!-- Agent Interaction View -->
+            <div id="agent-view" class="main-view fade-in">
+                <button data-view="home" class="nav-link text-sm font-semibold text-indigo-600 hover:underline mb-4"><i class="fas fa-arrow-left mr-2"></i> Quay lại Home</button>
+                <div id="agent-container" class="bg-white p-8 rounded-xl shadow-sm">
+                    <!-- Agent form and output will be rendered here -->
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const apiKey = "AIzaSyCYpynULl6YpjHA29oO7-8wgdZfTA6jY_A";
+            
+            // --- DANH SÁCH AGENT (CẬP NHẬT THEO ẢNH) ---
+            const agents = [
+                { id: 'deep-researcher', name: 'Deep Researcher', icon: 'fa-magnifying-glass-chart', description: 'Phân tích sâu một chủ đề từ nhiều nguồn dữ liệu.', form: [{type: 'textarea', id: 'topic_input', label: 'Nhập chủ đề cần nghiên cứu sâu'}] },
+                { id: 'rapid-web-research', name: 'Rapid Web Research', icon: 'fa-globe', description: 'Tổng hợp thông tin nhanh từ các trang web.', form: [{type: 'text', id: 'urls_input', label: 'Nhập các URL, cách nhau bởi dấu phẩy'}] },
+                { id: 'focus-group', name: 'Focus Group', icon: 'fa-users', description: 'Mô phỏng một buổi thảo luận nhóm để lấy insight.', form: [{type: 'text', id: 'product_concept', label: 'Ý tưởng sản phẩm'}, {type: 'text', id: 'target_audience', label: 'Đối tượng khách hàng mục tiêu'}] },
+                { id: 'language-translation', name: 'Language Translation', icon: 'fa-language', description: 'Dịch văn bản sang nhiều ngôn ngữ.', form: [{type: 'textarea', id: 'text_to_translate', label: 'Văn bản cần dịch'}, {type: 'text', id: 'target_language', label: 'Ngôn ngữ đích (vd: English, Japanese)'}] },
+                { id: 'text-summariser', name: 'Text and Document Summariser', icon: 'fa-file-lines', description: 'Tóm tắt các văn bản hoặc tài liệu dài.', form: [{type: 'textarea', id: 'long_text', label: 'Dán văn bản cần tóm tắt vào đây'}] },
+                { id: 'spelling-grammar', name: 'Spelling & Grammar Checker', icon: 'fa-spell-check', description: 'Kiểm tra và sửa lỗi chính tả, ngữ pháp.', form: [{type: 'textarea', id: 'text_to_check', label: 'Dán văn bản cần kiểm tra vào đây'}] },
+                { id: 'competitor-analysis', name: 'Competitor Analysis', icon: 'fa-chart-simple', description: 'Phân tích điểm mạnh, yếu của đối thủ cạnh tranh.', form: [{type: 'text', id: 'competitor_urls', label: 'Nhập website đối thủ, cách nhau bởi dấu phẩy'}] },
+                { id: 'swot-analysis', name: 'SWOT Analysis', icon: 'fa-border-all', description: 'Tạo ma trận SWOT cho một ý tưởng hoặc công ty.', form: [{type: 'text', id: 'swot_subject', label: 'Đối tượng cần phân tích SWOT'}] }
+            ];
+
+            // --- DOM ELEMENTS ---
+            const popularAgentsGrid = document.getElementById('popular-agents-grid');
+            const agentContainer = document.getElementById('agent-container');
+            const navLinks = document.querySelectorAll('.nav-link');
+            const mainViews = document.querySelectorAll('.main-view');
+
+            // --- RENDER FUNCTIONS ---
+            function renderPopularAgents() {
+                popularAgentsGrid.innerHTML = agents.map(agent => `
+                    <button data-agent-id="${agent.id}" class="agent-card bg-white p-4 rounded-lg text-left flex items-start gap-4">
+                        <div class="w-10 h-10 bg-indigo-100 text-indigo-600 rounded-lg flex items-center justify-center flex-shrink-0">
+                            <i class="fas ${agent.icon}"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-semibold">${agent.name}</h3>
+                            <p class="text-xs text-slate-500 mt-1">${agent.description}</p>
+                        </div>
+                    </button>
+                `).join('');
+            }
+
+            function renderAgentView(agentId) {
+                const agent = agents.find(a => a.id === agentId);
+                if (!agent) return;
+
+                const formHtml = agent.form.map(field => `
+                    <div class="mb-4">
+                        <label for="${field.id}" class="block text-sm font-medium text-slate-700 mb-1">${field.label}</label>
+                        ${field.type === 'textarea' ? 
+                            `<textarea id="${field.id}" class="w-full p-2 border border-gray-300 rounded-md" rows="6"></textarea>` :
+                            `<input type="text" id="${field.id}" class="w-full p-2 border border-gray-300 rounded-md">`
+                        }
+                    </div>
+                `).join('');
+
+                agentContainer.innerHTML = `
+                    <div class="flex items-center gap-4 mb-6">
+                        <div class="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-lg flex items-center justify-center text-xl">
+                            <i class="fas ${agent.icon}"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-2xl font-bold">${agent.name}</h2>
+                            <p class="text-slate-500">${agent.description}</p>
+                        </div>
+                    </div>
+                    <div id="agent-form">${formHtml}</div>
+                    <button id="agent-submit-btn" class="btn-primary font-semibold py-2 px-6 rounded-lg flex items-center justify-center">
+                        <span class="btn-text">Tạo kết quả</span>
+                        <div class="ai-loader w-5 h-5 rounded-full border-2 border-white hidden ml-2"></div>
+                    </button>
+                    <div id="agent-output" class="mt-6 border-t pt-6 prose max-w-none"></div>
+                `;
+
+                document.getElementById('agent-submit-btn').addEventListener('click', () => handleAgentSubmit(agent.id));
+            }
+
+            // --- NAVIGATION LOGIC ---
+            function switchView(viewId) {
+                mainViews.forEach(view => view.classList.remove('active'));
+                document.getElementById(`${viewId}-view`).classList.add('active');
+                
+                navLinks.forEach(link => {
+                    if (link.dataset.view === viewId) {
+                        link.classList.add('bg-indigo-50', 'text-indigo-700', 'font-semibold');
+                        link.classList.remove('text-slate-600', 'hover:bg-slate-100');
+                    } else {
+                        link.classList.remove('bg-indigo-50', 'text-indigo-700', 'font-semibold');
+                        link.classList.add('text-slate-600', 'hover:bg-slate-100');
+                    }
+                });
+            }
+
+            navLinks.forEach(link => {
+                link.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    switchView(link.dataset.view);
+                });
+            });
+
+            popularAgentsGrid.addEventListener('click', (e) => {
+                const card = e.target.closest('.agent-card');
+                if (card) {
+                    renderAgentView(card.dataset.agentId);
+                    switchView('agent');
+                }
+            });
+
+            // --- AI LOGIC ---
+            async function handleAgentSubmit(agentId) {
+                const agent = agents.find(a => a.id === agentId);
+                const outputDiv = document.getElementById('agent-output');
+                const submitBtn = document.getElementById('agent-submit-btn');
+                let prompt = '';
+
+                try {
+                    let inputs = {};
+                    agent.form.forEach(field => {
+                        inputs[field.id] = document.getElementById(field.id).value;
+                        if (!inputs[field.id]) {
+                            throw new Error(`Vui lòng nhập đầy đủ thông tin: ${field.label}`);
+                        }
+                    });
+
+                    switch (agentId) {
+                        case 'deep-researcher':
+                            prompt = `Thực hiện một nghiên cứu sâu về chủ đề: "${inputs.topic_input}". Trình bày kết quả dưới dạng các gạch đầu dòng chính, bao gồm định nghĩa, các khía cạnh quan trọng, và xu hướng hiện tại.`;
+                            break;
+                        case 'rapid-web-research':
+                            prompt = `Tóm tắt nội dung chính từ các trang web sau đây thành 5 gạch đầu dòng: ${inputs.urls_input}`;
+                            break;
+                        case 'focus-group':
+                            prompt = `Mô phỏng một buổi thảo luận nhóm (focus group) với đối tượng "${inputs.target_audience}" về ý tưởng sản phẩm "${inputs.product_concept}". Đưa ra 3 nhận xét tích cực, 3 lo ngại, và 1 đề xuất cải tiến.`;
+                            break;
+                        case 'language-translation':
+                            prompt = `Dịch đoạn văn bản sau sang ngôn ngữ "${inputs.target_language}":\n\n${inputs.text_to_translate}`;
+                            break;
+                        case 'text-summariser':
+                            prompt = `Tóm tắt văn bản sau thành 3 gạch đầu dòng chính:\n\n${inputs.long_text}`;
+                            break;
+                        case 'spelling-grammar':
+                            prompt = `Kiểm tra và sửa lỗi chính tả, ngữ pháp cho đoạn văn bản sau. Trả về phiên bản đã được sửa lỗi:\n\n${inputs.text_to_check}`;
+                            break;
+                        case 'competitor-analysis':
+                            prompt = `Phân tích 2 đối thủ cạnh tranh có website là: ${inputs.competitor_urls}. So sánh họ dựa trên các tiêu chí: Sản phẩm chính, Điểm mạnh, Điểm yếu. Trình bày dưới dạng bảng Markdown.`;
+                            break;
+                        case 'swot-analysis':
+                            prompt = `Tạo một phân tích SWOT (Strengths, Weaknesses, Opportunities, Threats) cho "${inputs.swot_subject}". Trình bày dưới dạng 4 gạch đầu dòng chính.`;
+                            break;
+                    }
+
+                    setButtonLoading(submitBtn, true);
+                    outputDiv.innerHTML = `<div class="flex items-center gap-2 text-slate-500"><div class="ai-loader w-5 h-5 rounded-full border-2"></div> Đang xử lý...</div>`;
+                    
+                    const result = await callGeminiApi(prompt);
+                    outputDiv.innerHTML = marked.parse(result);
+
+                } catch (error) {
+                    outputDiv.innerHTML = `<p class="text-red-600">${error.message}</p>`;
+                } finally {
+                    setButtonLoading(submitBtn, false);
+                }
+            }
+
+            async function callGeminiApi(prompt) {
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+                const payload = { contents: [{ parts: [{ text: prompt }] }] };
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error?.message || `Lỗi API: ${response.status}`);
+                }
+                const result = await response.json();
+                if (result.candidates && result.candidates.length > 0) {
+                    return result.candidates[0].content.parts[0].text;
+                }
+                return "Không nhận được phản hồi hợp lệ từ AI.";
+            }
+            
+            function setButtonLoading(button, isLoading) {
+                if (!button) return;
+                const btnText = button.querySelector('.btn-text');
+                const loader = button.querySelector('.ai-loader');
+                button.disabled = isLoading;
+                if (btnText && loader) {
+                    btnText.classList.toggle('hidden', isLoading);
+                    loader.classList.toggle('hidden', !isLoading);
+                }
+            }
+
+            // --- INITIAL RENDER ---
+            renderPopularAgents();
+        });
+    </script>
+</body>
+</html>
